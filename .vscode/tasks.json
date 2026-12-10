@@ -1,0 +1,11 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Run Job Portal Web App",
+            "type": "shell",
+            "command": "mkdir -p out && javac -d out src/Job.java src/JobPortal.java && java -cp out JobPortal",
+            "problemMatcher": []
+        }
+    ]
+}

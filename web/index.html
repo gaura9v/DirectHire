@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Job Portal</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #f3f5f8;
+            color: #172033;
+            font-family: Arial, sans-serif;
+        }
+        header {
+            padding: 28px 20px;
+            background: #214e9b;
+            color: white;
+        }
+        header div, main { width: min(900px, calc(100% - 32px)); margin: 0 auto; }
+        h1 { margin: 0 0 8px; }
+        header p { margin: 0; color: #dce7ff; }
+        main { padding: 28px 0 48px; }
+        section {
+            margin-bottom: 24px;
+            padding: 22px;
+            border: 1px solid #e0e5ed;
+            border-radius: 10px;
+            background: white;
+        }
+        h2 { margin: 0 0 18px; font-size: 20px; }
+        .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        label { display: block; font-size: 14px; font-weight: bold; }
+        input, textarea {
+            display: block;
+            width: 100%;
+            margin-top: 6px;
+            padding: 10px;
+            border: 1px solid #cbd3df;
+            border-radius: 6px;
+            font: inherit;
+        }
+        textarea { min-height: 90px; resize: vertical; }
+        .wide { grid-column: 1 / -1; }
+        button {
+            padding: 10px 14px;
+            border: 0;
+            border-radius: 6px;
+            background: #214e9b;
+            color: white;
+            font: inherit;
+            cursor: pointer;
+        }
+        button.secondary { background: #667085; }
+        button.delete { background: #bd3030; }
+        .form-actions, .job-actions { display: flex; gap: 8px; margin-top: 14px; }
+        #message { min-height: 20px; margin: 12px 0 0; color: #214e9b; }
+        #message.error { color: #bd3030; }
+        .job {
+            padding: 18px 0;
+            border-top: 1px solid #e7eaf0;
+        }
+        .job:first-child { padding-top: 0; border-top: 0; }
+        .job h3 { margin: 0 0 6px; font-size: 18px; }
+        .job p { margin: 6px 0; color: #465166; line-height: 1.5; }
+        .company { font-weight: bold; }
+        .empty { color: #667085; }
+        @media (max-width: 600px) {
+            .fields { grid-template-columns: 1fr; }
+            .wide { grid-column: auto; }
+            section { padding: 18px; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div>
+            <h1>Simple Job Portal</h1>
+            <p>Find a role or share an opportunity.</p>
+        </div>
+    </header>
+    <main>
+        <section>
+            <h2 id="form-heading">Post a job</h2>
+            <form id="job-form">
+                <div class="fields">
+                    <label>Job title
+                        <input name="title" required maxlength="120">
+                    </label>
+                    <label>Company
+                        <input name="company" required maxlength="120">
+                    </label>
+                    <label>Location
+                        <input name="location" required maxlength="120">
+                    </label>
+                    <label class="wide">Description
+                        <textarea name="description" required maxlength="2000"></textarea>
+                    </label>
+                </div>
+                <div class="form-actions">
+                    <button id="submit-button" type="submit">Post job</button>
+                    <button id="cancel-button" class="secondary" type="button" hidden>Cancel edit</button>
+                </div>
+                <p id="message" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+        <section>
+            <h2>Available jobs</h2>
+            <div id="jobs"><p class="empty">Loading jobs...</p></div>
+        </section>
+    </main>
+    <script>
+        const form = document.getElementById("job-form");
+        const jobsContainer = document.getElementById("jobs");
+        const message = document.getElementById("message");
+        const submitButton = document.getElementById("submit-button");
+        const cancelButton = document.getElementById("cancel-button");
+        let editingId = null;
+
+        function showMessage(text, isError) {
+            message.textContent = text;
+            message.classList.toggle("error", isError);
+        }
+
+        async function loadJobs() {
+            const response = await fetch("/api/jobs");
+            if (!response.ok) throw new Error("Could not load jobs.");
+            const jobs = await response.json();
+            jobsContainer.replaceChildren();
+
+            if (jobs.length === 0) {
+                const empty = document.createElement("p");
+                empty.className = "empty";
+                empty.textContent = "No jobs have been posted yet.";
+                jobsContainer.append(empty);
+                return;
+            }
+
+            for (const job of jobs) {
+                const card = document.createElement("article");
+                card.className = "job";
+                const title = document.createElement("h3");
+                title.textContent = job.title;
+                const company = document.createElement("p");
+                company.className = "company";
+                company.textContent = job.company + " - " + job.location;
+                const description = document.createElement("p");
+                description.textContent = job.description;
+                const actions = document.createElement("div");
+                actions.className = "job-actions";
+
+                const editButton = document.createElement("button");
+                editButton.className = "secondary";
+                editButton.textContent = "Edit";
+                editButton.addEventListener("click", () => startEdit(job));
+
+                const deleteButton = document.createElement("button");
+                deleteButton.className = "delete";
+                deleteButton.textContent = "Delete";
+                deleteButton.addEventListener("click", () => deleteJob(job.id));
+
+                actions.append(editButton, deleteButton);
+                card.append(title, company, description, actions);
+                jobsContainer.append(card);
+            }
+        }
+
+        function startEdit(job) {
+            editingId = job.id;
+            form.elements.title.value = job.title;
+            form.elements.company.value = job.company;
+            form.elements.location.value = job.location;
+            form.elements.description.value = job.description;
+            document.getElementById("form-heading").textContent = "Update a job";
+            submitButton.textContent = "Save changes";
+            cancelButton.hidden = false;
+            form.scrollIntoView({ behavior: "smooth" });
+        }
+
+        function resetForm() {
+            editingId = null;
+            form.reset();
+            document.getElementById("form-heading").textContent = "Post a job";
+            submitButton.textContent = "Post job";
+            cancelButton.hidden = true;
+        }
+
+        async function deleteJob(id) {
+            if (!window.confirm("Delete this job listing?")) return;
+            try {
+                const response = await fetch("/api/jobs/" + id, { method: "DELETE" });
+                if (!response.ok) throw new Error("Could not delete the job.");
+                if (editingId === id) resetForm();
+                showMessage("Job deleted.", false);
+                await loadJobs();
+            } catch (error) {
+                showMessage(error.message, true);
+            }
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const isEditing = editingId !== null;
+            const url = isEditing ? "/api/jobs/" + editingId : "/api/jobs";
+            try {
+                const response = await fetch(url, {
+                    method: isEditing ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+                    body: new URLSearchParams(new FormData(form))
+                });
+                if (!response.ok) {
+                    const result = await response.json();
+                    throw new Error(result.error || "Could not save the job.");
+                }
+                resetForm();
+                showMessage(isEditing ? "Job updated." : "Job posted.", false);
+                await loadJobs();
+            } catch (error) {
+                showMessage(error.message, true);
+            }
+        });
+
+        cancelButton.addEventListener("click", resetForm);
+        loadJobs().catch((error) => showMessage(error.message, true));
+    </script>
+</body>
+</html>
